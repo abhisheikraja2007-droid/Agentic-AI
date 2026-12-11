@@ -1,0 +1,19 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    MPLCONFIGDIR=/tmp/matplotlib
+
+RUN pip install --no-cache-dir \
+    numpy==1.26.4 \
+    rasterio==1.4.2 \
+    shapely==2.0.6 \
+    pyproj==3.7.0 \
+    matplotlib==3.9.2
+
+RUN mkdir -p /workspace /out /tmp/matplotlib \
+    && chmod 777 /out /tmp/matplotlib
+
+WORKDIR /workspace
+
+USER nobody

@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated geospatial data
+data/staging/*
+!data/staging/.gitkeep
+
+# Large documents
+data/brsr_pdfs/*.pdf
+
+# Raster and geospatial intermediates
+*.tif
+*.tiff
+*.vrt
+*.gpkg
+*.aux.xml
+
+# Node
+node_modules/
+frontend/dist/
+
+# Editors
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store

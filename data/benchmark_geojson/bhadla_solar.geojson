@@ -1,0 +1,34 @@
+{
+  "type": "FeatureCollection",
+  "name": "bhadla_solar",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "bhadla_solar_park_rajasthan",
+        "name": "Bhadla Solar Park Benchmark",
+        "region": "Jodhpur/Phalodi, Rajasthan, India",
+        "purpose": "Commissioned solar-park benchmark for NDVI/NDMI/NDBI baselines and OSM infrastructure overlap",
+        "ground_truth_status": "verified_commissioned_solar_park_aoi"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [71.905, 27.530],
+            [71.935, 27.530],
+            [71.935, 27.555],
+            [71.905, 27.555],
+            [71.905, 27.530]
+          ]
+        ]
+      }
+    }
+  ]
+}

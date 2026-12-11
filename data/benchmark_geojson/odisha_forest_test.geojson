@@ -1,0 +1,35 @@
+{
+  "type": "FeatureCollection",
+  "name": "odisha_forest_test",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "odisha_forest_test_aoi",
+        "name": "Odisha Regional Forest/Vegetation Test Polygon",
+        "region": "Odisha, India",
+        "target_date_phase1": "2025-07-20",
+        "purpose": "NDVI change detection, seasonal comparison, monsoon cloud contamination, and satellite-data availability",
+        "ground_truth_status": "synthetic_regional_test_polygon"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [85.120, 20.940],
+            [85.150, 20.940],
+            [85.150, 20.970],
+            [85.120, 20.970],
+            [85.120, 20.940]
+          ]
+        ]
+      }
+    }
+  ]
+}
