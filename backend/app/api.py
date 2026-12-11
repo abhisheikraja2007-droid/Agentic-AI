@@ -65,8 +65,10 @@ def create_app(
     uploads_dir: str | Path | None = None,
     brsr_dir: str | Path | None = None,
 ) -> FastAPI:
-    ledger_path = Path(ledger_db_path) if ledger_db_path else (ROOT_DIR / "data" / "audit_ledger.db")
-    ckpt_path = Path(checkpoint_db_path) if checkpoint_db_path else (ROOT_DIR / "data" / "langgraph_checkpoints.db")
+    env_ledger = os.getenv("AUDIT_LEDGER_DB_PATH", "").strip()
+    env_ckpt = os.getenv("LANGGRAPH_CHECKPOINT_DB_PATH", "").strip()
+    ledger_path = Path(ledger_db_path) if ledger_db_path else (Path(env_ledger) if env_ledger else (ROOT_DIR / "data" / "audit_ledger.db"))
+    ckpt_path = Path(checkpoint_db_path) if checkpoint_db_path else (Path(env_ckpt) if env_ckpt else (ROOT_DIR / "data" / "langgraph_checkpoints.db"))
     stage_path = Path(staging_root) if staging_root else (ROOT_DIR / "data" / "staging")
     upload_path = Path(uploads_dir) if uploads_dir else (ROOT_DIR / "data" / "uploads")
     brsr_path = Path(brsr_dir) if brsr_dir else (ROOT_DIR / "data" / "brsr_pdfs")
@@ -252,6 +254,10 @@ def create_app(
 
         audit_id = new_audit_id()
         explicit_path = req.explicit_geojson_path
+        if explicit_path and not Path(explicit_path).is_absolute() and not Path(explicit_path).exists():
+            candidate_root = (ROOT_DIR / explicit_path).resolve()
+            if candidate_root.exists():
+                explicit_path = str(candidate_root)
         if req.explicit_geojson is not None:
             validate_epsg4326_polygon(req.explicit_geojson)
             gj_path = (app_inst.state.uploads_dir / f"{audit_id}_explicit.geojson").resolve()
