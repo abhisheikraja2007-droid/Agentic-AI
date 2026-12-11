@@ -10,6 +10,7 @@ pyproj==3.7.0
 pymupdf==1.24.14
 pytesseract==0.3.13
 Pillow==11.0.0
+matplotlib==3.9.2
 overpy==0.7
 geopy==2.4.1
 langgraph==0.2.55

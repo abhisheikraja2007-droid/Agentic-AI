@@ -10,7 +10,7 @@ from pathlib import Path
 
 import fitz
 import geopandas as gpd
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 import pytesseract
 from shapely.geometry import shape
 
@@ -105,19 +105,29 @@ class TestPhase0DocumentsAndOCR(unittest.TestCase):
                     self.assertGreater(doc.page_count, 0)
 
     def test_tesseract_ocr_integration(self) -> None:
-        if shutil.which("tesseract") is None:
-            self.fail("tesseract executable not found on PATH")
+        from dotenv import load_dotenv
+
+        load_dotenv(ROOT_DIR / "backend" / ".env")
+        tess_cmd = os.getenv("TESSERACT_CMD") or shutil.which("tesseract")
+        if not tess_cmd:
+            win_default = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+            if win_default.exists():
+                tess_cmd = str(win_default)
+        if not tess_cmd or not Path(tess_cmd).exists():
+            self.fail("tesseract executable not found via TESSERACT_CMD, PATH, or default install dir")
+        pytesseract.pytesseract.tesseract_cmd = tess_cmd
         version = pytesseract.get_tesseract_version()
         self.assertIsNotNone(version)
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
             tmp_path = Path(tmp.name)
         try:
-            img = Image.new("RGB", (320, 100), color="white")
+            img = Image.new("RGB", (480, 120), color="white")
             draw = ImageDraw.Draw(img)
-            draw.text((20, 35), "ESG GEO AUDITOR", fill="black")
+            font = ImageFont.load_default(size=36)
+            draw.text((24, 36), "ESG GEO AUDITOR", fill="black", font=font)
             img.save(tmp_path)
             text = pytesseract.image_to_string(Image.open(tmp_path)).strip()
-            self.assertIn("ESG", text.upper())
+            self.assertIn("ESG GEO AUDITOR", text.upper())
         finally:
             if tmp_path.exists():
                 tmp_path.unlink()
