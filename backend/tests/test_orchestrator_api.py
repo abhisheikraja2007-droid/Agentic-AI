@@ -124,6 +124,13 @@ class TestAPIEndpointsAndHITLLifecycle(unittest.TestCase):
                     self.assertFalse(body["docker"]["available"])
                     self.assertNotIn("AIza", r.text)
 
+                    r_cors = client.get("/health", headers={"Origin": "http://localhost:5173"})
+                    self.assertEqual(r_cors.status_code, 200)
+                    self.assertEqual(r_cors.headers.get("access-control-allow-origin"), "http://localhost:5173")
+
+                    r_bad_cors = client.get("/health", headers={"Origin": "http://evil.example.com"})
+                    self.assertIsNone(r_bad_cors.headers.get("access-control-allow-origin"))
+
     def test_46_to_50_upload_validation(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             app = self._setup_app(td)

@@ -12,6 +12,7 @@ import uuid
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -95,6 +96,15 @@ def create_app(
             ckpt_conn.close()
 
     app_inst = FastAPI(title="ESG Geo Auditor API", version="0.4.0", lifespan=lifespan)
+    raw_origins = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
+    allowed_origins = [o.strip() for o in raw_origins.split(",") if o.strip() and o.strip() != "*"]
+    app_inst.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
+    )
 
     def _format_dossier(record: dict[str, Any]) -> dict[str, Any]:
         aid = record["audit_id"]
