@@ -4,12 +4,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MPLCONFIGDIR=/tmp/matplotlib
 
-RUN pip install --no-cache-dir \
+RUN pip install --no-cache-dir --default-timeout=300 --retries=10 \
     numpy==1.26.4 \
-    rasterio==1.4.2 \
     shapely==2.0.6 \
-    pyproj==3.7.0 \
+    pyproj==3.7.0
+
+RUN pip install --no-cache-dir --default-timeout=300 --retries=10 \
+    rasterio==1.4.2 \
     matplotlib==3.9.2
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN mkdir -p /workspace /out /tmp/matplotlib \
     && chmod 777 /out /tmp/matplotlib

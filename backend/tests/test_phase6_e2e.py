@@ -34,7 +34,7 @@ def _wait_ready(url: str, timeout_sec: float = 20.0) -> httpx.Response:
 class TestPhase6FullStackE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls._tmpdir = tempfile.TemporaryDirectory()
+        cls._tmpdir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         tmp = Path(cls._tmpdir.name)
         cls.ledger_db = tmp / "e2e_ledger.db"
         cls.ckpt_db = tmp / "e2e_ckpt.db"
