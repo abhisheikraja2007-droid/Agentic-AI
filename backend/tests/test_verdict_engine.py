@@ -118,6 +118,14 @@ class TestVerdictEngineRules(unittest.TestCase):
         self.assertEqual(r1, r2)
         self.assertEqual(r1.verdict, "NEEDS_EXACT_BOUNDARY")
 
+    def test_rule_e_phenology_doy_skew_caps_verified_afforestation(self) -> None:
+        ok_res = evaluate_verdict(_base_input(inter_annual_doy_skew_days=12))
+        self.assertEqual(ok_res.verdict, "VERIFIED")
+
+        skew_res = evaluate_verdict(_base_input(inter_annual_doy_skew_days=55))
+        self.assertEqual(skew_res.verdict, "PARTIAL_DISCREPANCY_REVIEW")
+        self.assertIn("RULE_E_PHENOLOGY_DOY_SKEW", skew_res.rules_triggered)
+
 
 class TestAuditLedgerSQLite(unittest.TestCase):
     def test_sqlite_persistence_and_provenance(self) -> None:

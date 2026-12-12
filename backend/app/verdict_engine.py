@@ -48,6 +48,8 @@ class VerdictInput:
     osm_solar_overlap: bool | Literal["UNKNOWN"] = "UNKNOWN"
     ground_truth_verified: bool = True
     min_clear_coverage_pct: float = 75.0
+    inter_annual_doy_skew_days: int | None = None
+    max_doy_skew_days: int = 35
 
 
 @dataclass(frozen=True)
@@ -247,6 +249,13 @@ def evaluate_verdict(inp: VerdictInput) -> VerdictResult:
                 verdict = "VERIFIED"
                 confidence = 0.85
                 reasons.append(f"Measured vegetation ratio {site_ratio:.2f} >= 0.70 with positive delta_ndvi={inp.delta_ndvi:.4f}.")
+                if inp.inter_annual_doy_skew_days is not None and inp.inter_annual_doy_skew_days > inp.max_doy_skew_days:
+                    rules_triggered.append("RULE_E_PHENOLOGY_DOY_SKEW")
+                    verdict = "PARTIAL_DISCREPANCY_REVIEW"
+                    confidence = min(confidence, 0.60)
+                    reasons.append(
+                        f"Inter-annual day-of-year skew ({inp.inter_annual_doy_skew_days}d > {inp.max_doy_skew_days}d) risks seasonal/monsoon phenology bias; verdict capped."
+                    )
             else:
                 verdict = "PARTIAL_DISCREPANCY_REVIEW"
                 confidence = 0.60

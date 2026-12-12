@@ -187,6 +187,21 @@ class TestClaimExtraction(unittest.TestCase):
 
         self.assertEqual(emis.route_action, "DOCUMENT_ONLY_CHECK")
 
+    def test_planned_vs_commissioned_disambiguation(self) -> None:
+        pages = [
+            PageContent(
+                1,
+                "Solar expansion has 50 MW planned, 12 MW commissioned at Bhadla Solar Park in Rajasthan. "
+                "The company plans to install 100 MW captive solar by 2030.",
+                "native_text",
+            )
+        ]
+        claims, rej = extract_claims_deterministic(pages, "DemoCo")
+        self.assertEqual(len(claims), 1)
+        self.assertEqual(claims[0].quantitative_value, 12.0)
+        self.assertEqual(len(rej), 1)
+        self.assertIn("REJECTED_PROPOSED_TARGET", rej[0])
+
 
 class TestVerbatimAndGeminiFallback(unittest.TestCase):
     def test_23_to_28_verbatim_validation(self) -> None:

@@ -79,6 +79,7 @@ class AuditState(TypedDict, total=False):
     preliminary_verdict: Optional[dict[str, Any]]
     final_verdict: Optional[str]
     hitl_status: Optional[str]
+    analyst_id: Optional[str]
     analyst_decision: Optional[str]
     analyst_notes: Optional[str]
     errors: list[str]
@@ -219,10 +220,16 @@ def build_audit_graph(
         analyst_geom = state.get("analyst_geometry")
         if analyst_geom is not None:
             valid_geom, area_ha, coords = validate_epsg4326_polygon(analyst_geom)
-            diags = [f"Validated EPSG:4326 analyst-drawn polygon ({area_ha:.2f} ha)."]
+            analyst_id = (state.get("analyst_id") or "local_analyst").strip() or "local_analyst"
+            diags = [f"Validated EPSG:4326 analyst-drawn polygon ({area_ha:.2f} ha) by {analyst_id}."]
+            warnings = list(state.get("warnings") or [])
             if claim_obj.estimated_hectares and claim_obj.estimated_hectares > 0:
                 ratio = area_ha / claim_obj.estimated_hectares
                 diags.append(f"Analyst area-to-claimed ratio: {ratio:.2f}x (claimed/est {claim_obj.estimated_hectares:.2f} ha).")
+                if ratio > 3.0 or ratio < 0.2:
+                    flag = f"REDRAW_AREA_SKEW_FLAG: analyst polygon ({area_ha:.2f} ha) diverges {ratio:.2f}x from claimed {claim_obj.estimated_hectares:.2f} ha."
+                    diags.append(flag)
+                    warnings.append(flag)
             res_dict = {
                 "geometry": valid_geom,
                 "geometry_confidence": "analyst_drawn_boundary",
@@ -230,12 +237,13 @@ def build_audit_graph(
                 "resolved_location_name": claim_obj.site_name or "Analyst Drawn Boundary",
                 "resolved_coordinates": list(coords),
                 "estimated_area_hectares": area_ha,
-                "source_reference": f"analyst:{state['audit_id']}:v{state.get('audit_version', 1)}",
+                "source_reference": f"analyst:{analyst_id}:{state['audit_id']}:v{state.get('audit_version', 1)}",
                 "diagnostics": diags,
             }
             return {
                 "geometry_resolution": res_dict,
                 "geometry_confidence": "analyst_drawn_boundary",
+                "warnings": warnings,
                 "updated_at": _utc_now(),
             }
 
@@ -398,6 +406,19 @@ def build_audit_graph(
 
         metrics = state.get("spectral_metrics") or {}
         skipped_geo = (state.get("route_action") == "DOCUMENT_ONLY_CHECK") or (geom_conf == "unresolved")
+        doy_skew: int | None = None
+        prov_manifest = (state.get("staging_manifest") or {}).get("provenance") or {}
+        t1_acq = (prov_manifest.get("t1") or {}).get("acquisition_date")
+        t2_acq = (prov_manifest.get("t2") or {}).get("acquisition_date")
+        if t1_acq and t2_acq:
+            try:
+                d1 = date.fromisoformat(str(t1_acq))
+                d2 = date.fromisoformat(str(t2_acq))
+                raw_diff = abs(d2.timetuple().tm_yday - d1.timetuple().tm_yday)
+                doy_skew = min(raw_diff, 365 - raw_diff)
+            except ValueError:
+                doy_skew = None
+
         v_inp = to_verdict_input(
             claim=claim_obj,
             resolution=res_obj,
@@ -406,9 +427,11 @@ def build_audit_graph(
             analysis_date=date.today(),
             ground_truth_verified=True,
         )
-        if skipped_geo:
-            from dataclasses import replace
+        from dataclasses import replace
 
+        if doy_skew is not None:
+            v_inp = replace(v_inp, inter_annual_doy_skew_days=doy_skew)
+        if skipped_geo:
             v_inp = replace(v_inp, temporal_pair_complete=False)
 
         v_res = evaluate_verdict(v_inp)

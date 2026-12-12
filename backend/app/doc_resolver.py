@@ -39,16 +39,23 @@ DEFAULT_KEYWORDS: tuple[str, ...] = (
     "hectares",
     "solar",
     "captive",
+    "captive re",
+    "re100",
     "renewable",
     "mw",
     "megawatt",
     "emission",
     "carbon",
     "tco2e",
+    "scope 1",
+    "scope 2",
     "principle 6",
     "brsr",
     "biodiversity",
     "forest",
+    "restoration",
+    "deforestation",
+    "saplings",
     "trees planted",
     "green cover",
 )
@@ -349,7 +356,35 @@ _QUANT_PATTERNS: list[tuple[re.Pattern[str], QuantitativeUnit]] = [
 ]
 
 
+_PROPOSED_RE = re.compile(
+    r"\b(?:planned|plans?\s+to|proposed|target(?:ed|ing)?|aims?\s+to|will\s+(?:install|commission|plant)|pipeline|upcoming)\b",
+    re.IGNORECASE,
+)
+_COMPLETED_RE = re.compile(
+    r"\b(?:commissioned|installed|completed|planted|achieved|operational|restored|avoided|brought\s+under)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_proposed_only(text: str) -> bool:
+    return bool(_PROPOSED_RE.search(text)) and not bool(_COMPLETED_RE.search(text))
+
+
 def extract_quantitative_value(text: str) -> Optional[tuple[float, QuantitativeUnit]]:
+    if _PROPOSED_RE.search(text) and _COMPLETED_RE.search(text):
+        clauses = re.split(r"[,;]|\b(?:while|whereas|and|but)\b", text, flags=re.IGNORECASE)
+        for clause in clauses:
+            if _COMPLETED_RE.search(clause) and not _PROPOSED_RE.search(clause):
+                for pat, unit in _QUANT_PATTERNS:
+                    cm = pat.search(clause)
+                    if cm:
+                        try:
+                            cval = float(cm.group(1).replace(",", ""))
+                            if math.isfinite(cval) and cval >= 0.0:
+                                return cval, unit
+                        except ValueError:
+                            pass
+
     for pat, unit in _QUANT_PATTERNS:
         m = pat.search(text)
         if m:
@@ -427,6 +462,9 @@ def extract_claims_deterministic(
                 continue
             ctype = classify_claim(quote)
             if ctype is None:
+                continue
+            if _is_proposed_only(quote):
+                rejections.append(f"REJECTED_PROPOSED_TARGET: p.{page.page_number} unexecuted future/planned target")
                 continue
             quant = extract_quantitative_value(quote)
             if quant is None:

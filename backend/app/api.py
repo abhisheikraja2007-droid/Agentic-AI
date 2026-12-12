@@ -51,11 +51,13 @@ class StartAuditRequest(BaseModel):
 class RerunPolygonRequest(BaseModel):
     geometry: dict[str, Any]
     notes: str = Field(default="Analyst supplied exact site boundary.", max_length=2000)
+    analyst_id: str = Field(default="local_analyst", max_length=120)
 
 
 class DecisionRequest(BaseModel):
     decision: Literal["APPROVED", "REJECTED"]
     analyst_notes: str = Field(default="", max_length=4000)
+    analyst_id: str = Field(default="local_analyst", max_length=120)
 
 
 def create_app(
@@ -360,7 +362,8 @@ def create_app(
             "claim": record["claim"],
             "claim_id": record["claim_id"],
             "analyst_geometry": valid_geom,
-            "analyst_notes": req.notes,
+            "analyst_id": req.analyst_id,
+            "analyst_notes": f"[{req.analyst_id}] {req.notes}".strip(),
             "benchmark_staging_dir": bench_name,
             "allow_host_fallback": bool(record.get("execution_provenance", {}).get("execution_mode") == "host_audit_fallback"),
             "allow_network": True,
