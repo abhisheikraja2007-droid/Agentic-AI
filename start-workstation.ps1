@@ -21,6 +21,28 @@ if (-not (Test-Path $NodeModules)) {
     exit 1
 }
 
+$dockerReady = $false
+if (Get-Command docker -ErrorAction SilentlyContinue) {
+    $null = & docker info 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $null = & docker image inspect esg-geo-sandbox:latest 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            $dockerReady = $true
+        } else {
+            Write-Host "[PREFLIGHT WARNING] Docker daemon is running, but 'esg-geo-sandbox:latest' is not built." -ForegroundColor Yellow
+            Write-Host "  Build with: docker build -t esg-geo-sandbox:latest -f backend/sandbox/Dockerfile.sandbox backend/sandbox" -ForegroundColor Yellow
+        }
+    } else {
+        Write-Host "[PREFLIGHT WARNING] Docker Desktop Linux Engine is not running. Audits will require HOST_AUDIT_FALLBACK until Docker Desktop is started." -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "[PREFLIGHT WARNING] Docker CLI not found on PATH." -ForegroundColor Yellow
+}
+
+if ($dockerReady) {
+    Write-Host "[PREFLIGHT OK] Air-gapped Docker sandbox (esg-geo-sandbox:latest) is READY (DOCKER_ISOLATED)." -ForegroundColor Cyan
+}
+
 $occupied = Get-NetTCPConnection -LocalPort 8000, 5173 -State Listen -ErrorAction SilentlyContinue
 if ($occupied) {
     $ports = ($occupied | Select-Object -ExpandProperty LocalPort -Unique) -join ", "
@@ -29,12 +51,12 @@ if ($occupied) {
 }
 
 $BackendProc = Start-Process -FilePath $VenvPython `
-    -ArgumentList "-m", "uvicorn", "app.api:app", "--host", "127.0.0.1", "--port", "8000" `
+    -ArgumentList "-m", "uvicorn", "app.api:app", "--host", "localhost", "--port", "8000" `
     -WorkingDirectory $BackendDir `
     -PassThru
 
 $FrontendProc = Start-Process -FilePath "npm.cmd" `
-    -ArgumentList "run", "dev", "--", "--host", "127.0.0.1", "--port", "5173" `
+    -ArgumentList "run", "dev", "--", "--host", "localhost", "--port", "5173", "--bypass-lock" `
     -WorkingDirectory $FrontendDir `
     -PassThru
 

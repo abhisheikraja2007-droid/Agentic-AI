@@ -27,6 +27,10 @@ logger = logging.getLogger(__name__)
 
 SOLAR_HECTARES_PER_MW = 1.8
 DEFAULT_OCR_TEXT_THRESHOLD = 100
+DEFAULT_HYBRID_OCR_MAX_NATIVE_CHARS = 600
+DEFAULT_HYBRID_OCR_MIN_IMAGE_RATIO = 0.30
+DEFAULT_OSM_MIN_AREA_RATIO = 0.05
+DEFAULT_OSM_MAX_AREA_RATIO = 25.0
 DEFAULT_OCR_DPI = 200
 DEFAULT_KEYWORDS: tuple[str, ...] = (
     "afforestation",
@@ -224,18 +228,49 @@ def ocr_page(page: fitz.Page, dpi: int = DEFAULT_OCR_DPI) -> str:
     return text
 
 
+def _page_image_coverage_ratio(page: fitz.Page) -> float:
+    page_area = abs(page.rect)
+    if page_area <= 0.0:
+        return 0.0
+    covered = 0.0
+    for info in page.get_image_info():
+        bbox = info.get("bbox")
+        if bbox:
+            clipped = fitz.Rect(bbox) & page.rect
+            if not clipped.is_empty:
+                covered += abs(clipped)
+    return min(covered / page_area, 1.0)
+
+
 def extract_page_text(
     page: fitz.Page,
     ocr_enabled: bool = True,
     min_native_chars: int = DEFAULT_OCR_TEXT_THRESHOLD,
     ocr_dpi: int = DEFAULT_OCR_DPI,
+    hybrid_max_native_chars: int = DEFAULT_HYBRID_OCR_MAX_NATIVE_CHARS,
+    hybrid_min_image_ratio: float = DEFAULT_HYBRID_OCR_MIN_IMAGE_RATIO,
 ) -> PageContent:
     page_number = page.number + 1
     native_text = page.get_text("text") or ""
-    if len(native_text.strip()) >= min_native_chars:
+    stripped_len = len(native_text.strip())
+    needs_full_ocr = stripped_len < min_native_chars
+    needs_hybrid_ocr = (
+        not needs_full_ocr
+        and stripped_len < hybrid_max_native_chars
+        and _page_image_coverage_ratio(page) >= hybrid_min_image_ratio
+    )
+
+    if not ocr_enabled or (not needs_full_ocr and not needs_hybrid_ocr):
         return PageContent(page_number=page_number, text=native_text, extraction_mode="native_text")
-    if not ocr_enabled:
-        return PageContent(page_number=page_number, text=native_text, extraction_mode="native_text")
+
+    if needs_hybrid_ocr:
+        try:
+            ocr_text = ocr_page(page, dpi=ocr_dpi)
+            combined = f"{native_text.strip()}\n\n{ocr_text.strip()}".strip()
+            return PageContent(page_number=page_number, text=combined, extraction_mode="ocr")
+        except TesseractUnavailableError:
+            return PageContent(page_number=page_number, text=native_text, extraction_mode="native_text")
+
     ocr_text = ocr_page(page, dpi=ocr_dpi)
     return PageContent(page_number=page_number, text=ocr_text, extraction_mode="ocr")
 
@@ -632,7 +667,12 @@ def resolve_explicit_geojson(geojson_path: str | Path) -> GeometryResolution:
     )
 
 
-def resolve_osm_polygon(claim: ExtractedClaim, timeout_sec: int = 20) -> Optional[GeometryResolution]:
+def resolve_osm_polygon(
+    claim: ExtractedClaim,
+    timeout_sec: int = 20,
+    min_area_ratio: float = DEFAULT_OSM_MIN_AREA_RATIO,
+    max_area_ratio: float = DEFAULT_OSM_MAX_AREA_RATIO,
+) -> Optional[GeometryResolution]:
     if not claim.site_name:
         return None
 
@@ -666,6 +706,21 @@ def resolve_osm_polygon(claim: ExtractedClaim, timeout_sec: int = 20) -> Optiona
             poly = poly.buffer(0)
         if poly.is_empty or not poly.is_valid or poly.area <= 0.0:
             continue
+        poly_ha = _geodesic_area_ha(poly)
+        if claim.estimated_hectares is not None and claim.estimated_hectares > 0.0:
+            ratio = poly_ha / claim.estimated_hectares
+            if ratio < min_area_ratio or ratio > max_area_ratio:
+                logger.warning(
+                    "Rejecting OSM way/%s for %s: area %.2f ha vs claimed %.2f ha (ratio=%.2f outside [%.2f, %.2f])",
+                    way.id,
+                    claim.site_name,
+                    poly_ha,
+                    claim.estimated_hectares,
+                    ratio,
+                    min_area_ratio,
+                    max_area_ratio,
+                )
+                continue
         c = poly.centroid
         return GeometryResolution(
             geometry=mapping(poly),
@@ -673,9 +728,9 @@ def resolve_osm_polygon(claim: ExtractedClaim, timeout_sec: int = 20) -> Optiona
             resolution_method="osm_overpass",
             resolved_location_name=str(way.tags.get("name", claim.site_name)),
             resolved_coordinates=(round(c.x, 6), round(c.y, 6)),
-            estimated_area_hectares=_geodesic_area_ha(poly),
+            estimated_area_hectares=poly_ha,
             source_reference=f"osm:way/{way.id}",
-            diagnostics=["Resolved via Tier 2 OpenStreetMap Overpass polygon."],
+            diagnostics=[f"Resolved via Tier 2 OpenStreetMap Overpass polygon ({poly_ha:.2f} ha)."],
         )
     return None
 

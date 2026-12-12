@@ -152,7 +152,9 @@ def validate_epsg4326_polygon(geometry: dict[str, Any]) -> tuple[dict[str, Any],
 def create_sqlite_checkpointer(db_path: str | Path) -> tuple[SqliteSaver, sqlite3.Connection]:
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn = sqlite3.connect(str(path), timeout=30.0, check_same_thread=False)
+    conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA busy_timeout = 30000;")
     saver = SqliteSaver(conn)
     saver.setup()
     return saver, conn
@@ -217,6 +219,10 @@ def build_audit_graph(
         analyst_geom = state.get("analyst_geometry")
         if analyst_geom is not None:
             valid_geom, area_ha, coords = validate_epsg4326_polygon(analyst_geom)
+            diags = [f"Validated EPSG:4326 analyst-drawn polygon ({area_ha:.2f} ha)."]
+            if claim_obj.estimated_hectares and claim_obj.estimated_hectares > 0:
+                ratio = area_ha / claim_obj.estimated_hectares
+                diags.append(f"Analyst area-to-claimed ratio: {ratio:.2f}x (claimed/est {claim_obj.estimated_hectares:.2f} ha).")
             res_dict = {
                 "geometry": valid_geom,
                 "geometry_confidence": "analyst_drawn_boundary",
@@ -225,7 +231,7 @@ def build_audit_graph(
                 "resolved_coordinates": list(coords),
                 "estimated_area_hectares": area_ha,
                 "source_reference": f"analyst:{state['audit_id']}:v{state.get('audit_version', 1)}",
-                "diagnostics": ["Validated EPSG:4326 analyst-drawn polygon."],
+                "diagnostics": diags,
             }
             return {
                 "geometry_resolution": res_dict,

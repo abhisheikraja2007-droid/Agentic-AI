@@ -121,6 +121,31 @@ class TestPDFIngestionAndOCR(unittest.TestCase):
         self.assertEqual(len(filtered), 1)
         self.assertEqual(filtered[0].page_number, 2)
 
+    def test_hybrid_header_plus_image_table_ocr(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            img = Image.new("RGB", (800, 600), color="white")
+            draw = ImageDraw.Draw(img)
+            font = ImageFont.load_default(size=34)
+            draw.text((40, 220), "Afforestation of 420 hectares completed.", fill="black", font=font)
+            img_path = Path(td) / "tbl.png"
+            img.save(img_path)
+
+            pdf = Path(td) / "hybrid.pdf"
+            doc = fitz.open()
+            page = doc.new_page(width=800, height=800)
+            header = "Annual Sustainability Report 2024-25 — Section C Principle 6 Environmental Performance Table Header Reference Note."
+            self.assertGreaterEqual(len(header), 100)
+            page.insert_text((30, 40), header, fontsize=11)
+            page.insert_image(fitz.Rect(0, 120, 800, 760), filename=str(img_path))
+            doc.save(pdf)
+            doc.close()
+
+            res = extract_claims_from_pdf(pdf, "HybridCo", use_gemini=False, ocr_enabled=True)
+            self.assertEqual(res.ocr_page_count, 1)
+            self.assertEqual(len(res.accepted_claims), 1)
+            self.assertEqual(res.accepted_claims[0].quantitative_value, 420.0)
+            self.assertEqual(res.accepted_claims[0].source_extraction_mode, "ocr")
+
 
 class TestClaimExtraction(unittest.TestCase):
     def test_09_to_12_classifications(self) -> None:
@@ -239,6 +264,19 @@ class TestLocationResolver(unittest.TestCase):
         mock_api.query.return_value = SimpleNamespace(ways=[], nodes=[SimpleNamespace(id=99, lon=71.9, lat=27.5)])
         with patch("app.doc_resolver.overpy.Overpass", return_value=mock_api):
             self.assertIsNone(resolve_osm_polygon(_sample_claim()))
+
+        huge_district_nodes = [
+            SimpleNamespace(lon=71.50, lat=27.20),
+            SimpleNamespace(lon=72.00, lat=27.20),
+            SimpleNamespace(lon=72.00, lat=27.70),
+            SimpleNamespace(lon=71.50, lat=27.70),
+            SimpleNamespace(lon=71.50, lat=27.20),
+        ]
+        mock_api.query.return_value = SimpleNamespace(
+            ways=[SimpleNamespace(id=99999, nodes=huge_district_nodes, tags={"name": "Jodhpur Industrial Area"})]
+        )
+        with patch("app.doc_resolver.overpy.Overpass", return_value=mock_api):
+            self.assertIsNone(resolve_osm_polygon(_sample_claim(estimated_hectares=20.0)))
 
     def test_40_41_42_43_46_nominatim_buffer_and_unresolved(self) -> None:
         mock_geo = MagicMock()
